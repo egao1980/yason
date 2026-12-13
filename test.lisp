@@ -127,21 +127,21 @@
 (deftest :yason "stream-encode.unicode-string"
   (test-equal "\"ab\\u0002 cde \\uD834\\uDD1E\""
               (with-output-to-string (s)
-		(yason:encode
-		 #-(or cmucl dotcl)
-		 (format nil "ab~C cde ~C" (code-char #x02) (code-char #x1d11e))
-		 #+dotcl
-		 ;; Dotcl strings are utf-16 too.
-		 (format nil "ab~C cde ~C~C"
-			 (code-char #x02) (code-char #xd834) (code-char #xdd1e))
-		 #+cmucl
-		 ;; Cmucl strings are utf-16 so we need to use
-		 ;; surrogate pairs to represent codepoints outside the
-		 ;; BMP.
+                (yason:encode
+                 #-(or cmucl dotcl abcl)
+                 (format nil "ab~C cde ~C" (code-char #x02) (code-char #x1d11e))
+                 #+(or dotcl abcl)
+                 ;; Dotcl and ABCL strings are utf-16 too.
+                 (format nil "ab~C cde ~C~C"
+                         (code-char #x02) (code-char #xd834) (code-char #xdd1e))
+                 #+cmucl
+                 ;; Cmucl strings are utf-16 so we need to use
+                 ;; surrogate pairs to represent codepoints outside the
+                 ;; BMP.
                  (format nil "ab~C cde ~{~C~}"
-			 (code-char #x02)
-			 (multiple-value-list (lisp:surrogates #x1d11e)))
-		 s))))
+                         (code-char #x02)
+                         (multiple-value-list (lisp:surrogates #x1d11e)))
+                 s))))
 
 (defstruct user name age password)
 
@@ -268,13 +268,18 @@
   (test-equal 2 (hash-table-count (yason:parse "{\"a\":1,\"a\\ud800\":2}"))))
 
 (deftest :yason "surrogate"
-  ;; Cmucl uses utf-16 strings, so the result has the surrogate pair
-  ;; in the parsed string.
-  (test-equal #-(or cmucl dotcl)
-	      (list (char-code #\a) #x1d11e (char-code #\b))
-	      #+(or cmucl dotcl)
-	      (list (char-code #\a) #xd834 #xdd1e (char-code #\b))
-	      (map 'list #'char-code (yason:parse "\"a\\ud834\\udd1eb\""))))
+  ;; Cmucl, dotcl and ABCL use utf-16 strings, so the result has the
+  ;; surrogate pair in the parsed string.
+  (test-equal #-(or cmucl dotcl abcl)
+              (list (char-code #\a) #x1d11e (char-code #\b))
+              #+(or cmucl dotcl abcl)
+              (list (char-code #\a) #xd834 #xdd1e (char-code #\b))
+              (map 'list #'char-code (yason:parse "\"a\\ud834\\udd1eb\"")))
+  ;; Round trip: the pair encodes as one escaped pair.
+  (let ((text (yason:parse "\"\\ud83d\\ude00 \\ud834\\udd1e\"")))
+    (test-equal "\"\\uD83D\\uDE00 \\uD834\\uDD1E\""
+                (with-output-to-string (s) (yason:encode text s)))
+    (test-equal text (yason:parse (with-output-to-string (s) (yason:encode text s))))))
 
 (deftest :yason "lone-surrogate"
   ;; A surrogate escape that is not half of a pair keeps its code
@@ -292,8 +297,9 @@
     (test-equal (expect #xd800 #xd800) (codes "\"\\ud800\\ud800\""))
     (test-equal (expect #xdc00 #x41) (codes "\"\\udc00\\u0041\""))
     (test-equal (expect #xdd1e #xd834) (codes "\"\\udd1e\\ud834\""))
-    #-(or cmucl dotcl)
-    (test-equal (expect #xd800 #x1d11e) (codes "\"\\ud800\\ud834\\udd1e\""))))
+    (test-equal #-(or cmucl dotcl abcl) (expect #xd800 #x1d11e)
+                #+(or cmucl dotcl abcl) (expect #xd800 #xd834 #xdd1e)
+                (codes "\"\\ud800\\ud834\\udd1e\""))))
 
 (deftest :yason "stream-encode.lone-surrogate"
   ;; No UTF-8 form: written as \uXXXX, as JSON.stringify does.
