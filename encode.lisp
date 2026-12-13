@@ -64,7 +64,7 @@
                   #xDC00)))
     (format stream "\\u~4,'0X\\u~4,'0X" upper lower)))
 
-#-(or cmucl dotcl)
+#-(or cmucl dotcl abcl)
 (defun escape-string-to-stream (string stream)
   (dotimes (i (length string))
     (let* ((char (aref string i))
@@ -82,7 +82,8 @@
          (format stream "\\u~4,'0X" (unicode-code char)))
         (t (write-char char stream))))))
 
-#+(or cmucl dotcl)
+;; Cmucl, dotcl and ABCL strings are utf-16: a surrogate pair of chars.
+#+(or cmucl dotcl abcl)
 (defun escape-string-to-stream (string stream)
   (loop with length = (length string)
         with skip = nil

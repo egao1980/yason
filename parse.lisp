@@ -83,14 +83,14 @@
              (outu (code)
                (cond
                  ((and lead (<= #xdc00 code #xdfff))
-                  #-(or cmucl dotcl)
+                  #-(or cmucl dotcl abcl)
                   (vector-push-extend (code-char (+ #x010000
                                                     (ash (- lead #xd800) 10)
                                                     (- code #xdc00)))
                                       output)
-                  ;; Cmucl and dotcl strings use utf-16 encoding.  Keep
+                  ;; Cmucl, dotcl and ABCL strings use utf-16 encoding.  Keep
                   ;; the two surrogate chars as is.
-                  #+(or cmucl dotcl)
+                  #+(or cmucl dotcl abcl)
                   (progn
                     (vector-push-extend (code-char lead) output)
                     (vector-push-extend (code-char code) output))
