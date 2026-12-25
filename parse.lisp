@@ -46,6 +46,26 @@
   (make-array +default-string-length+
               :adjustable t :fill-pointer 0 :element-type 'character))
 
+(defun json-number-p (string)
+  "True when STRING is a JSON number (RFC 8259):
+-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][-+]?[0-9]+)?"
+  (let ((i 0)
+        (n (length string)))
+    (flet ((next-is (&rest chars)
+             (when (and (< i n) (member (char string i) chars))
+               (incf i)))
+           (digits ()
+             (let ((start i))
+               (loop while (and (< i n) (char<= #\0 (char string i) #\9))
+                     do (incf i))
+               (> i start))))
+      (next-is #\-)
+      (and (or (next-is #\0) (digits))
+           (or (not (next-is #\.)) (digits))
+           (or (not (next-is #\e #\E))
+               (progn (next-is #\+ #\-) (digits)))
+           (= i n)))))
+
 (defun parse-number (input)
   ;; would be
   ;; (cl-ppcre:scan-to-strings "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+|)(?:[eE][-+]?[0-9]+|)" buffer)
@@ -54,6 +74,8 @@
         (*read-default-float-format* 'double-float))
     (loop while (position (peek-char nil input nil) ".0123456789+-Ee")
           do (vector-push-extend (read-char input) buffer))
+    (unless (json-number-p buffer)
+      (error "invalid number ~S" (coerce buffer 'simple-string)))
     (values (read-from-string buffer))))
 
 (defun parse-unicode-escape (input)

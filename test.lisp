@@ -241,6 +241,16 @@
   (test-equal 1579806040.0d0
               (yason:parse "1579806040.0")))
 
+(deftest :yason "parse-number-grammar"
+  ;; RFC 8259 numbers only: read-from-string used to turn these into
+  ;; symbols or other numbers.
+  (dolist (text '("-" "[1e]" "[1.]" "[-]" "01" "-01" "1.e5" "[1e+]" "--1" "1.2.3" "1e5e5" "1-2"))
+    (test-condition (yason:parse text) 'error))
+  (test-equal 0 (yason:parse "-0"))
+  (test-equal 0.0015d0 (yason:parse "1.5e-3"))
+  (test-equal 100000.0d0 (yason:parse "1E+5"))
+  (test-equal '(0 -25) (coerce (yason:parse "[0,-25]" :json-arrays-as-vectors t) 'list)))
+
 (deftest :yason "parse-ordering-hash"
   (let ((parsed-hash (yason:parse "{\"foo\":0,\"bar\":1,\"foO\":2}")))
     (test-equal 0
